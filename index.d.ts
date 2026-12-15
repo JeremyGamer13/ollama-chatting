@@ -13,7 +13,20 @@ declare class OllamaChat extends (OllamaBase as new () => Omit<OllamaBase, 'chat
      */
     history: OllamaChatTypes.Message[];
 
+    /**
+     * Chats with the model. The request object can contain messages with images that are either
+     * Uint8Arrays or base64 encoded strings. The images will be base64 encoded before sending the
+     * request.
+     * @param request - The request object.
+     * @returns The response object.
+     */
     chat(request: OllamaChatTypes.ChatRequest, streamCallback?: OllamaChatTypes.ChatStreamCallback): Promise<OllamaChatTypes.ChatResponse>;
+    /**
+     * Generates a response from a text prompt.
+     * @param request The request object.
+     * @param streamCallback
+     * @returns The response object.
+     */
     generate(request: OllamaChatTypes.GenerateRequest, streamCallback?: OllamaChatTypes.GenerateStreamCallback): Promise<OllamaChatTypes.GenerateResponse>;
 }
 
