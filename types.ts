@@ -82,7 +82,7 @@ export declare namespace OllamaChat {
     /**
      * Return an array of messages to cause a recursive chat generation.
      */
-    export type ChatStreamCallback = (response: OllamaChat.ChatResponse) => OllamaChat.Message[] | null | Promise<OllamaChat.Message[] | null>;
+    export type ChatStreamCallback = (response: OllamaChat.ChatResponse) => OllamaChat.Message[] | undefined | Promise<OllamaChat.Message[] | undefined>;
     export type GenerateStreamCallback = (response: OllamaChat.GenerateResponse) => void | Promise<void>;
 
     // internal types

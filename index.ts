@@ -35,11 +35,9 @@ class OllamaChat extends Ollama {
      * @returns The response object.
      */
     // @ts-expect-error - Property 'chat' in type 'OllamaChat' is not assignable to the same property in base type 'Ollama'.
-    async chat(request:OllamaChatTypes.InternalChatRequest, streamCallback:OllamaChatTypes.ChatStreamCallback):Promise<OllamaChatTypes.ChatRequest> {
-        // TODO: Continue porting the chat method into TS
-        // TODO: Update tool handling to return tool response
+    async chat(request:OllamaChatTypes.InternalChatRequest, streamCallback:OllamaChatTypes.ChatStreamCallback):Promise<OllamaChatTypes.ChatResponse> {
         // TODO: Update tool handling for context
-        
+
         // NOTE: timeout is not in ollama's spec so updates may override this name
         // NOTE: __internal is used to pass timeoutId along tool generations
         const { messages, tools, timeout, __internal, ...properties } = request;
@@ -50,7 +48,7 @@ class OllamaChat extends Ollama {
         // NOTE: This returns an AbortableAsyncIterable<ChatResponse> in current `ollama`, so `response` is a controller and `await response` is a message chunk
         const response = await super.chat({
             messages: this.history,
-            tools,
+            ...(tools !== undefined ? { tools } : {}),
             ...properties,
             stream: true,
         });
@@ -68,11 +66,11 @@ class OllamaChat extends Ollama {
         // return response with chunked message put together
         let inThinking = false;
         let messageContent = "";
-        let messageThinking;
+        let messageThinking:string | undefined;
 
         // NOTE: for tools, either the tools will have callbacks or the streamCallback can handle them manually
-        let messageToolCalls:OllamaChatTypes.ToolCall[] | null;
-        let recursiveMessages;
+        let messageToolCalls:OllamaChatTypes.ToolCall[] | undefined;
+        let recursiveMessages:OllamaChatTypes.Message[] | undefined;
         for await (const chunk of response) {
             if (chunk.message.thinking && !inThinking) {
                 inThinking = true;
@@ -94,15 +92,16 @@ class OllamaChat extends Ollama {
                 messageToolCalls = chunk.message.tool_calls;
             }
 
+            // stitch together an incomplete response from the model using all the chunks so far
             const stitchedResponse = {
                 ...chunk,
                 message: {
                     ...chunk.message,
                     content: messageContent,
-                    thinking: messageThinking,
+                    ...(messageThinking ? { thinking: messageThinking } : {}),
                     ...(messageToolCalls ? { tool_calls: messageToolCalls } : {}),
                 },
-                messages: internalLeftover.messages
+                ...(internalLeftover.messages ? { messages: internalLeftover.messages } : {}),
             };
             if (streamCallback) {
                 const chunkResponse = {
@@ -111,12 +110,14 @@ class OllamaChat extends Ollama {
                         ...stitchedResponse.message,
                         // NOTE: chunk is not in ollama's spec so updates may override this name
                         chunk: {
-                            content: chunk.message.content,
-                            thinking: chunk.message.thinking,
-                            tool_calls: chunk.message.tool_calls,
+                            ...(chunk.message.content ? { response: chunk.message.content } : {}),
+                            ...(chunk.message.thinking ? { thinking: chunk.message.thinking } : {}),
+                            ...(chunk.message.tool_calls ? { tool_calls: chunk.message.tool_calls } : {}),
                         },
                     }
-                }
+                };
+
+                // NOTE: streamCallback can return its own messages to continue the chain
                 try {
                     const newMessages = await streamCallback(chunkResponse);
                     if (newMessages && Array.isArray(newMessages) && newMessages.length > 0) {
@@ -139,29 +140,32 @@ class OllamaChat extends Ollama {
                 }
                 // handle recursiveness (caused by tool.function.callback functions)
                 const toolsUsed = [];
-                if (messageToolCalls) {
+                if (messageToolCalls && tools) {
                     for (const call of messageToolCalls) {
                         // execute the appropriate tool
                         const usedTool = tools.find(tool => tool.function.name === call.function.name);
                         if (!usedTool || !usedTool.function.callback) continue; // Assume this tool was handled by streamCallback
 
                         // add the tool result to the messages
-                        let toolResult = "";
+                        let toolResult:OllamaChatTypes.ToolMessage = {
+                            role: "tool",
+                            tool_name: call.function.name,
+                            content: "",
+                        };
                         try {
-                            toolResult = await usedTool.function.callback(call);
+                            const toolResponse = await usedTool.function.callback(call);
+                            toolResult = {
+                                ...toolResult,
+                                ...toolResponse
+                            };
                         } catch (err) {
                             console.warn(usedTool.function.name, err);
-                            toolResult = `${err}`;
+                            toolResult.content = `${err}`;
                         }
 
                         // push to chat history and state the tool was used
-                        const toolMessage = {
-                            role: 'tool',
-                            tool_name: call.function.name,
-                            content: toolResult
-                        };
-                        toolsUsed.push(toolMessage);
-                        this.history.push(toolMessage);
+                        toolsUsed.push(toolResult);
+                        this.history.push(toolResult);
                     }
                 }
                 // see if either recursive reasons have occurred
@@ -169,7 +173,7 @@ class OllamaChat extends Ollama {
                     // recursively run .chat with our internal state
                     return await this.chat({
                         messages: [],
-                        tools,
+                        ...(tools !== undefined ? { tools } : {}),
                         ...properties,
 
                         // NOTE: private state
@@ -237,6 +241,7 @@ class OllamaChat extends Ollama {
                 messageResponse += chunk.response;
             }
 
+            // stitch together an incomplete response from the model using all the chunks so far
             const stitchedResponse:OllamaChatTypes.GenerateResponse = {
                 ...chunk,
                 response: messageResponse,
