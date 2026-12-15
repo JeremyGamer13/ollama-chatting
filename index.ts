@@ -5,31 +5,41 @@ Thanks to:
 - Anonymous-cat1 for temporarily fixing TurboGPT at some point: https://github.com/Anonymous-cat1/WorkingTurboGPT
 - PenguinGPT and PenguinAI by Ruby Team, MubiLop, and others for PenguinAI: https://github.com/PenguinAI-Ext
 
-ollama-chatting is now a wrapper around [`ollama`](https://www.npmjs.com/package/ollama).
+ollama-chatting is a wrapper around [`ollama`](https://www.npmjs.com/package/ollama).
 */
 /** */
-const { Ollama } = require("ollama");
+import { Ollama } from "ollama";
+import type * as ollama from 'ollama';
+
+import type { OllamaChat as OllamaChatTypes } from "./types.ts";
+
 class OllamaChat extends Ollama {
     /**
-     * @param {import("ollama").Config} config 
+     * The saved history of the chat so far.
+     * To add messages without causing generations, add to this array.
+     * Touching this array during generations may result in undefined behavior.
      */
-    constructor(config) {
+    history: ollama.Message[];
+
+    constructor(config:ollama.Config) {
         super(config);
-        /**
-         * The saved history of the chat so far.
-         * To add messages without causing generations, add to this array.
-         * Touching this array during generations may result in undefined behavior.
-         * @type {Array<import(".").Message>}
-         */
+
         this.history = [];
     }
 
     /**
-     * @param {import(".").ChatRequest} request 
-     * @param {import(".").ChatStreamCallback} streamCallback 
-     * @returns {Promise<import(".").ChatRequest>}
+     * Chats with the model. The request object can contain messages with images that are either
+     * Uint8Arrays or base64 encoded strings. The images will be base64 encoded before sending the
+     * request.
+     * @param request - The request object.
+     * @returns The response object.
      */
-    async chat(request, streamCallback) {
+    // @ts-expect-error - Property 'chat' in type 'OllamaChat' is not assignable to the same property in base type 'Ollama'.
+    async chat(request:OllamaChatTypes.InternalChatRequest, streamCallback:OllamaChatTypes.ChatStreamCallback):Promise<OllamaChatTypes.ChatRequest> {
+        // TODO: Continue porting the chat method into TS
+        // TODO: Update tool handling to return tool response
+        // TODO: Update tool handling for context
+        
         // NOTE: timeout is not in ollama's spec so updates may override this name
         // NOTE: __internal is used to pass timeoutId along tool generations
         const { messages, tools, timeout, __internal, ...properties } = request;
@@ -61,8 +71,7 @@ class OllamaChat extends Ollama {
         let messageThinking;
 
         // NOTE: for tools, either the tools will have callbacks or the streamCallback can handle them manually
-        /** @type {import("ollama").ToolCall[] | null} */
-        let messageToolCalls;
+        let messageToolCalls:OllamaChatTypes.ToolCall[] | null;
         let recursiveMessages;
         for await (const chunk of response) {
             if (chunk.message.thinking && !inThinking) {
@@ -91,7 +100,7 @@ class OllamaChat extends Ollama {
                     ...chunk.message,
                     content: messageContent,
                     thinking: messageThinking,
-                    tool_calls: messageToolCalls,
+                    ...(messageToolCalls ? { tool_calls: messageToolCalls } : {}),
                 },
                 messages: internalLeftover.messages
             };
@@ -183,14 +192,20 @@ class OllamaChat extends Ollama {
                 return stitchedResponse;
             }
         }
+        
+        // NOTE: As far as i know, olama never allows this to be reached, but TS wants us to handle it
+        clearTimeout(timeoutId);
+        throw new Error("Generation finished without done chunk");
     }
 
     /**
-     * @param {import(".").GenerateRequest} request 
-     * @param {import(".").GenerateStreamCallback} streamCallback 
-     * @returns {Promise<import(".").GenerateResponse>}
+     * Generates a response from a text prompt.
+     * @param request The request object.
+     * @param streamCallback
+     * @returns The response object.
      */
-    async generate(request, streamCallback) {
+    // @ts-expect-error - Property 'generate' in type 'OllamaChat' is not assignable to the same property in base type 'Ollama'.
+    async generate(request:OllamaChatTypes.GenerateRequest, streamCallback?:OllamaChatTypes.GenerateStreamCallback):Promise<OllamaChatTypes.GenerateResponse> {
         const { timeout, ...properties } = request;
         const response = await super.generate({
             ...properties,
@@ -222,14 +237,14 @@ class OllamaChat extends Ollama {
                 messageResponse += chunk.response;
             }
 
-            const stitchedResponse = {
+            const stitchedResponse:OllamaChatTypes.GenerateResponse = {
                 ...chunk,
                 response: messageResponse,
-                thinking: messageThinking,
+                ...(messageThinking ? { thinking: messageThinking } : {}),
                 // NOTE: this is not in ollama's message structure so updates may override this name
                 chunk: {
-                    response: chunk.response,
-                    thinking: chunk.thinking,
+                    ...(chunk.response ? { response: chunk.response } : {}),
+                    ...(chunk.thinking ? { thinking: chunk.thinking } : {}),
                 }
             };
             if (streamCallback) {
@@ -248,7 +263,12 @@ class OllamaChat extends Ollama {
                 return stitchedResponse;
             }
         }
+
+        // NOTE: As far as i know, olama never allows this to be reached, but TS wants us to handle it
+        clearTimeout(timeoutId);
+        throw new Error("Generation finished without done chunk");
     }
 }
 
-module.exports = OllamaChat;
+export default OllamaChat;
+export { OllamaChat as 'module.exports' };
