@@ -38,9 +38,9 @@ class OllamaChat extends Ollama {
     async chat(request:OllamaChatTypes.InternalChatRequest, streamCallback:OllamaChatTypes.ChatStreamCallback):Promise<OllamaChatTypes.ChatResponse> {
         // TODO: Update tool handling for context
 
-        // NOTE: timeout is not in ollama's spec so updates may override this name
+        // NOTE: timeout & tool_context is not in ollama's spec so updates may override this name
         // NOTE: __internal is used to pass timeoutId along tool generations
-        const { messages, tools, timeout, __internal, ...properties } = request;
+        const { messages, tools, tool_context, timeout, __internal, ...properties } = request;
         const internalLeftover = request.__internal || {};
         this.history.push(...(messages || []));
 
@@ -110,7 +110,7 @@ class OllamaChat extends Ollama {
                         ...stitchedResponse.message,
                         // NOTE: chunk is not in ollama's spec so updates may override this name
                         chunk: {
-                            ...(chunk.message.content ? { response: chunk.message.content } : {}),
+                            ...(chunk.message.content ? { content: chunk.message.content } : {}),
                             ...(chunk.message.thinking ? { thinking: chunk.message.thinking } : {}),
                             ...(chunk.message.tool_calls ? { tool_calls: chunk.message.tool_calls } : {}),
                         },
@@ -153,10 +153,16 @@ class OllamaChat extends Ollama {
                             content: "",
                         };
                         try {
-                            const toolResponse = await usedTool.function.callback(call);
+                            const toolCall:OllamaChatTypes.ToolCall = {
+                                ...call,
+                                ...(tool_context ? { tool_context } : {}),
+                            };
+                            const toolResponse = await usedTool.function.callback(toolCall);
+                            const toolResponseObject:OllamaChatTypes.ToolResponse = typeof toolResponse !== "string" ? toolResponse
+                                : { content: toolResponse };
                             toolResult = {
                                 ...toolResult,
-                                ...toolResponse
+                                ...toolResponseObject
                             };
                         } catch (err) {
                             console.warn(usedTool.function.name, err);

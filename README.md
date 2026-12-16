@@ -338,7 +338,7 @@ Undocumented; nobody else could use v1 at any time.
 - Only Node 20.19.0 or above is allowed.
   - This change was made to closer match Ollama's library code (using ESM + TypeScript for implementation)
   - CommonJS will continue to be supported unless Ollama drops it
-- `ToolCallback` no longer returns a string; return a `ToolResponse`
+- `ToolCallback` can return either a `string` or a `ToolResponse`
   - This change was made incase there ever becomes a need for Ollama to add more than just text responses to tools
 - Some types were updated to use the right classes, which may not match with which types you reference in your code
 

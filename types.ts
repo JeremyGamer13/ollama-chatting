@@ -11,7 +11,7 @@ export declare namespace OllamaChat {
         };
     }
 
-    export type ToolCallback = (call: ollama.ToolCall) => OllamaChat.ToolResponse | Promise<OllamaChat.ToolResponse>;
+    export type ToolCallback = (call: OllamaChat.ToolCall) => OllamaChat.ToolResponse | string | Promise<OllamaChat.ToolResponse | string>;
 
     export interface ToolCall extends ollama.ToolCall {
         /**
@@ -38,7 +38,7 @@ export declare namespace OllamaChat {
         /** The part of the thinking generated in this chunk (`chat` & `generate`) */
         thinking?: string;
         /** The tool_calls in this chunk (`chat`) */
-        tool_calls?: ollama.ToolCall[];
+        tool_calls?: OllamaChat.ToolCall[];
     }
 
     export interface GenerateRequest extends ollama.GenerateRequest {
