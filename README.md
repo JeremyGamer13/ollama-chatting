@@ -208,6 +208,48 @@ const response = await OllamaChat.chat({
 console.log(response);
 ```
 
+You can also handle tool calls outside the stream callback and after the response entirely, but this is not recommended for two reasons:
+- The model may not be able to call multiple tools properly, if wrongly implemented so only one tool response happens
+- The model can only call the tool once
+
+```js
+// the user's prompt
+const response1 = await OllamaChat.chat({
+    model: 'gemma4:e4b',
+    think: true,
+    tools,
+    messages: [{
+        role: "user",
+        content: "Can you tell me the temperature in celcius for London, UK and then tell me my traffic conditions"
+    }],
+});
+
+// handle tool calls from the model (recommended to do the above ChatStreamCallback example instead)
+const toolMessages = [];
+for (const call of response1.message.tool_calls) {
+    if (call.function.name === "get_traffic") {
+        toolMessages.push({
+            role: "tool",
+            tool_name: "get_traffic",
+            content: "congested",
+        });
+    }
+}
+OllamaChat.history.push(...toolMessages);
+
+// allow the model to respond to the tool's response
+const response2 = await OllamaChat.chat({
+    model: "gemma4:e4b",
+    think: true,
+    tools,
+});
+
+// The earlier response1 message and tool call is not included since response2 is a new call to the chat method.
+console.log(response2);
+```
+
+This may be a trade-off for simplicity in some cases, but try to use either `tool_context` handling or `ChatStreamCallback` messages instead.
+
 ## Typings
 ### Introduced
 ```ts
