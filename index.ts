@@ -231,6 +231,7 @@ class OllamaChat extends Ollama {
         let inThinking = false
         let messageResponse = "";
         let messageThinking;
+        let messageImage:string | undefined;
         for await (const chunk of response) {
             if (chunk.thinking && !inThinking) {
                 inThinking = true;
@@ -248,11 +249,16 @@ class OllamaChat extends Ollama {
                 messageResponse += chunk.response;
             }
 
+            // NOTE: This currently only allows for one image to be returned from a model
+            if (chunk.image)
+                messageImage = chunk.image;
+
             // stitch together an incomplete response from the model using all the chunks so far
             const stitchedResponse:OllamaChatTypes.GenerateResponse = {
                 ...chunk,
                 response: messageResponse,
                 ...(messageThinking ? { thinking: messageThinking } : {}),
+                ...(messageImage ? { image: messageImage } : {}),
                 // NOTE: this is not in ollama's message structure so updates may override this name
                 chunk: {
                     ...(chunk.response ? { response: chunk.response } : {}),
