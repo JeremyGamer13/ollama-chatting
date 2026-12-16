@@ -1,3 +1,4 @@
+// NOTE: Must import files that also exist on the exact same path in dist or building will be broken
 import type * as ollama from 'ollama';
 import type { Ollama as OllamaBase } from 'ollama';
 
