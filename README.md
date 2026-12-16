@@ -25,6 +25,11 @@ CommonJS will continue to be supported unless Ollama drops it
     - `chat` will automatically re-run the request with the tool result added to the `OllamaChat.history`.
         - To access intermediate messages, get them from `ChatResponse.messages`
 
+**One important limitation,** timeouts only apply *after* Ollama starts generating tokens. A one minute model load + two minute timeout = three minutes of max response time.
+This is a limitation with Ollama's module itself.
+
+This still allows you to place timeouts on "stuck generations" like the model repeating zero infinitely.
+
 ## Example
 ### Basic Streaming
 ```js
