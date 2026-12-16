@@ -11,7 +11,7 @@ ollama-chatting is a wrapper around [`ollama`](https://www.npmjs.com/package/oll
 import { Ollama } from "ollama";
 import type * as ollama from 'ollama';
 
-import type { OllamaChat as OllamaChatTypes } from "./types.ts";
+import type { OllamaChat as OllamaChatTypes } from "./types.d.ts";
 
 class OllamaChat extends Ollama {
     /**

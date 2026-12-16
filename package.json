@@ -26,11 +26,14 @@
         }
     },
     "files": [
-        "dist"
+        "dist",
+        "README.md",
+        "LICENSE"
     ],
     "scripts": {
         "build": "tsc",
-        "prepublishOnly": "npm run build"
+        "postbuild": "node -e \"const fs=require('fs');fs.copyFileSync('index.d.ts', 'dist/index.d.ts');fs.rmSync('dist/index.d.ts.map',{force:true})\"",
+        "prepack": "npm run build"
     },
     "engines": {
         "node": ">=20.19.0"

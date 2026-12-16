@@ -1,7 +1,7 @@
 import type * as ollama from 'ollama';
 import type { Ollama as OllamaBase } from 'ollama';
 
-import type { OllamaChat as OllamaChatTypes } from "./types.ts";
+import type { OllamaChat as OllamaChatTypes } from "./types.d.ts";
 
 declare class OllamaChat extends (OllamaBase as new () => Omit<OllamaBase, 'chat' | 'generate'>) {
     constructor(config?: ollama.Config);
