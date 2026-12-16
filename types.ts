@@ -18,7 +18,7 @@ export declare namespace OllamaChat {
          * Context provided for tools to use.
          * ChatRequest can provide functions or class instances for pre-defined tool callbacks to use.
          */
-        context?: object;
+        tool_context?: object;
     }
     
     export interface ToolMessage extends Omit<ollama.Message, 'tool_calls'> {
@@ -63,7 +63,7 @@ export declare namespace OllamaChat {
          * Context provided for tools to use.
          * Provide functions or class instances here for pre-defined tool callbacks to use.
          */
-        context?: object;
+        tool_context?: object;
     }
 
     export interface Message extends ollama.Message {

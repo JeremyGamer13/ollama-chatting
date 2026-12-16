@@ -3,6 +3,11 @@ Wrapper around [`ollama`](https://www.npmjs.com/package/ollama) to make chat his
 
 Originally implemented OpenAI's API thanks to [the work done by others](#originally-built-upon). Due to the recent addition of tools and other complicated features implemented in the Ollama REST API, I have decided to make this a wrapper around their library instead.
 
+## Requirements
+Node 20.19.0 or above (Node 22-24 LTS recommended)
+
+CommonJS will continue to be supported unless Ollama drops it
+
 ## Modifications
 - Chat history is baked into the `chat` method (accessible via `OllamaChat.history`)
 - Request timeouts are built into `generate` and `chat` via `request.timeout` (milliseconds)
@@ -15,6 +20,7 @@ Originally implemented OpenAI's API thanks to [the work done by others](#origina
             - To access intermediate messages, get them from `ChatResponse.messages`
 - Tools can define their callbacks directly at definition
     - Define `callback` within a `Tool` to have `OllamaChat` automatically handle the tool callback.
+    - Specify a `tool_context` within `chat` calls to pass functions and class instances to predefined tool callbacks.
     - Errors within a tool callback will be given back to the AI model and warned. Catch them within the callback to prevent this behavior.
     - `chat` will automatically re-run the request with the tool result added to the `OllamaChat.history`.
         - To access intermediate messages, get them from `ChatResponse.messages`
@@ -24,6 +30,7 @@ Originally implemented OpenAI's API thanks to [the work done by others](#origina
 ```js
 const Ollama = require("ollama-chatting");
 const OllamaChat = new Ollama({ host: "http://localhost:11434" });
+
 // OllamaChat.chat() returns a Promise<ChatResponse>
 const response = await OllamaChat.chat({
     model: 'gemma4:e4b',
@@ -38,10 +45,12 @@ const response = await OllamaChat.chat({
     if (chunk.message.chunk.thinking) process.stdout.write(chunk.message.chunk.thinking);
     if (chunk.message.chunk.content) process.stdout.write(chunk.message.chunk.content);
 });
+
 // response is returned after all chunks are finished
 console.log(response);
 ```
 ### Tools
+You can define a callback for your tools to use beforehand:
 ```js
 const Ollama = require("ollama-chatting");
 const OllamaChat = new Ollama({ host: "http://localhost:11434" });
@@ -60,8 +69,8 @@ const tools = [
                 },
             },
             callback: async (call) => {
-                // This callback can be asynchronous, it just needs to return a string at the end.
-                return `54°F ${call.function.arguments.city}`;
+                // This callback can be asynchronous, it just needs to return a ToolResponse at the end.
+                return { content: `54°F ${call.function.arguments.city}` };
             },
         },
     },
@@ -79,11 +88,66 @@ const response = await OllamaChat.chat({
     if (chunk.message.chunk.thinking) process.stdout.write(chunk.message.chunk.thinking);
     if (chunk.message.chunk.content) process.stdout.write(chunk.message.chunk.content);
 });
+
 // This response will only return the last message in the chain of messages.
 // To obtain all previous messages, get response.messages
 console.log(response);
 ```
+
+If you need to pass information from the chat call to the tool, use the `tool_context` parameter.
+
+This example passes a fictional `ItemHandler` class instance to a tool to perform actions with.
+
+Define a tool that expects it:
+```js
+const tools = [
+    {
+        type: 'function',
+        function: {
+            name: 'delete_item',
+            description: 'Search for an item and delete it',
+            parameters: {
+                type: 'object',
+                required: ['id'],
+                properties: {
+                    id: { type: 'string', description: 'The ID of the item' },
+                },
+            },
+            callback: async (call) => {
+                // The ChatRequest object can provide tool_context for us to use here.
+                const itemHandler = call.tool_context.itemHandler;
+                await itemHandler.delete(call.function.arguments.id);
+                return { content: `Deleted the item under ${call.function.arguments.id}` };
+            },
+        },
+    },
+];
+```
+
+and use it in the `chat` call:
+
+```js
+// In this fictional codebase, assume ItemHandler is specific to where this code is running
+const MyItemHandler = new ItemHandler();
+
+const response = await OllamaChat.chat({
+    model: 'gemma4:e4b',
+    think: true,
+    tools,
+    tool_context: {
+        // tool_context can be an object containing anything, including functions or class instances.
+        // Anything within tool_context is not passed to the model; it is only intended to be used inside of ToolCallback for tools to implement interfaces with the context.
+        itemHandler: MyItemHandler
+    },
+    messages: [{
+        role: "user",
+        content: "Please delete the item under the ID of 'bad_item'."
+    }],
+});
+```
+
 ### Tools (through ChatStreamCallback)
+If necessary, you can still reply to tools within stream handling:
 ```js
 const Ollama = require("ollama-chatting");
 const OllamaChat = new Ollama({ host: "http://localhost:11434" });
@@ -138,6 +202,7 @@ const response = await OllamaChat.chat({
         return newMessages;
     }
 });
+
 // This response will only return the last message in the chain of messages.
 // To obtain all previous messages, get response.messages
 console.log(response);
@@ -145,93 +210,137 @@ console.log(response);
 
 ## Typings
 ### Introduced
-```js
-/**
- * @callback ChatStreamCallback
- * @param {Ollama.ChatResponse} response
- * @returns {Ollama.Message[] | null} Return an array of messages to cause a recursive chat generation.
- */
-/**
- * @callback GenerateStreamCallback
- * @param {Ollama.GenerateResponse} response
- * @returns {void}
- */
-```
-```js
-/**
- * The saved history of the chat so far.
- * To add messages without causing generations, add to this array.
- * Touching this array during generations may result in undefined behavior.
- * @type {Array<Ollama.Message>}
- */
-OllamaChat.history = [];
-```
 ```ts
-type ToolCallback = (call: Ollama.ToolCall) => string | Promise<string>;
+// tool interfaces & types
+type ToolCallback = (call: ollama.ToolCall) => OllamaChat.ToolResponse | Promise<OllamaChat.ToolResponse>;
 
+// request & response interfaces & types
 interface MessageChunk {
     /** The part of the content generated in this chunk (`chat`) */
     content?: string;
     /** The part of the response generated in this chunk (`generate`) */
-    response: string;
+    response?: string;
     /** The part of the thinking generated in this chunk (`chat` & `generate`) */
     thinking?: string;
     /** The tool_calls in this chunk (`chat`) */
-    tool_calls?: ToolCall[];
+    tool_calls?: ollama.ToolCall[];
 }
+
+// stream callback types
+/**
+ * Return an array of messages to cause a recursive chat generation.
+ */
+type ChatStreamCallback = (response: OllamaChat.ChatResponse) => OllamaChat.Message[] | undefined | Promise<OllamaChat.Message[] | undefined>;
+type GenerateStreamCallback = (response: OllamaChat.GenerateResponse) => void | Promise<void>;
 ```
 
 ### Modified (Ollama)
 ```ts
-interface GenerateRequest {
-    // all existing props...
-    stream?: true;
-    /** Abort timeout in milliseconds */
-    timeout?: number;
-}
-interface GenerateResponse {
-    // all existing props...
-    /** The response generated so far (all chunks stitched together) */
-    response: string;
-    /** The thinking generated so far (all chunks stitched together) */
-    thinking?: string;
-    /** The current response chunk to process */
-    chunk?: MessageChunk;
+// ollama.Ollama extension
+declare class OllamaChat extends ollama.Ollama {
+    /**
+     * The saved history of the chat so far.
+     * To add messages without causing generations, add to this array.
+     * Touching this array during generations may result in undefined behavior.
+     */
+    history: OllamaChat.Message[];
+
+    /**
+     * Chats with the model. The request object can contain messages with images that are either
+     * Uint8Arrays or base64 encoded strings. The images will be base64 encoded before sending the
+     * request.
+     * @param request - The request object.
+     * @returns The response object.
+     */
+    chat(request: OllamaChat.ChatRequest, streamCallback?: OllamaChat.ChatStreamCallback): Promise<OllamaChat.ChatResponse>;
+    /**
+     * Generates a response from a text prompt.
+     * @param request The request object.
+     * @param streamCallback
+     * @returns The response object.
+     */
+    generate(request: OllamaChat.GenerateRequest, streamCallback?: OllamaChat.GenerateStreamCallback): Promise<OllamaChat.GenerateResponse>;
 }
 
-interface ChatRequest {
-    // all existing props...
-    stream?: true;
-    /** Abort timeout in milliseconds */
-    timeout?: number;
-}
-interface ChatResponse {
-    // all existing props...
-    /** Additional messages related to this response. These are likely assistant messages calling tools or tool messages. If a `Message` is created due to a `ChatStreamCallback`, it will also be included here. The `ChatResponse.message` is not included in this array for serialization purposes. */
-    messages?: Message[];
-}
-interface Message {
-    // all existing props...
-    /** The current message chunk to process (only expect this to be present when accessed inside of `ChatStreamCallback`) */
-    chunk?: MessageChunk;
-}
-
-interface Tool {
-    // all existing props...
+// tool interfaces & types
+interface Tool extends ollama.Tool {
     function: {
-        // all existing props...
-        /** The literal function that should run due to a `ToolCall` from the model. */
-        callback?: ToolCallback;
+        name: string;
+        description?: string;
+        parameters?: any;
+        /** The literal function that should run due to a ToolCall from the model. */
+        callback?: OllamaChat.ToolCallback;
     };
+}
+
+interface ToolCall extends ollama.ToolCall {
+    /**
+     * Context provided for tools to use.
+     * ChatRequest can provide functions or class instances for pre-defined tool callbacks to use.
+     */
+    tool_context?: object;
+}
+
+interface ToolMessage extends Omit<ollama.Message, 'tool_calls'> {
+    role: "tool";
+    tool_name: string;
+}
+
+interface ToolResponse extends Partial<OllamaChat.ToolMessage> {
+    content: string;
+}
+
+// request & response interfaces & types
+interface GenerateRequest extends ollama.GenerateRequest {
+    stream?: true;
+    /** Abort timeout in milliseconds */
+    timeout?: number;
+}
+
+interface GenerateResponse extends ollama.GenerateResponse {
+    response: string;
+    thinking?: string;
+    chunk?: OllamaChat.MessageChunk;
+}
+
+interface ChatRequest extends ollama.ChatRequest {
+    messages?: OllamaChat.Message[];
+    stream?: true;
+    tools?: OllamaChat.Tool[];
+    /** Abort timeout in milliseconds */
+    timeout?: number;
+    /**
+     * Context provided for tools to use.
+     * Provide functions or class instances here for pre-defined tool callbacks to use.
+     */
+    tool_context?: object;
+}
+
+interface Message extends ollama.Message {
+    /** Only present when accessed inside of ChatStreamCallback */
+    chunk?: OllamaChat.MessageChunk;
+}
+
+interface ChatResponse extends ollama.ChatResponse {
+    /**
+     * Additional messages related to this response. 
+     * If a Message is created due to a ChatStreamCallback, it will also be included here.
+     */
+    messages?: OllamaChat.Message[];
 }
 ```
 
 ## Migration
-### v1 to v2
+### 1.x to 2.0.0
 Undocumented; nobody else could use v1 at any time.
 
-### v2 to v3
+### 2.x to 3.0.0
+- Only Node 20.19.0 or above is allowed.
+  - This change was made to closer match Ollama's library code (using ESM + TypeScript for implementation)
+  - CommonJS will continue to be supported unless Ollama drops it
 - `ToolCallback` no longer returns a string; return a `ToolResponse`
+  - This change was made incase there ever becomes a need for Ollama to add more than just text responses to tools
+- Some types were updated to use the right classes, which may not match with which types you reference in your code
 
 ## Originally built upon
 ollama-chatting was made using a lot of existing work.
