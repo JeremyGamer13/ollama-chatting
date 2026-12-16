@@ -155,7 +155,7 @@ class OllamaChat extends Ollama {
                         try {
                             const toolCall:OllamaChatTypes.ToolCall = {
                                 ...call,
-                                ...(tool_context ? { tool_context } : {}),
+                                ...(tool_context !== undefined ? { tool_context } : {}),
                             };
                             const toolResponse = await usedTool.function.callback(toolCall);
                             const toolResponseObject:OllamaChatTypes.ToolResponse = typeof toolResponse !== "string" ? toolResponse
@@ -180,6 +180,7 @@ class OllamaChat extends Ollama {
                     return await this.chat({
                         messages: [],
                         ...(tools !== undefined ? { tools } : {}),
+                        ...(tool_context !== undefined ? { tool_context } : {}),
                         ...properties,
 
                         // NOTE: private state
