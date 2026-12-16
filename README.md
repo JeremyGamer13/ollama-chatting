@@ -21,6 +21,7 @@ CommonJS will continue to be supported unless Ollama drops it
 - Tools can define their callbacks directly at definition
     - Define `callback` within a `Tool` to have `OllamaChat` automatically handle the tool callback.
     - Specify a `tool_context` within `chat` calls to pass functions and class instances to predefined tool callbacks.
+        - Tools can mutate the `tool_context` for recursive calls for simplicity and convenience.
     - Errors within a tool callback will be given back to the AI model and warned. Catch them within the callback to prevent this behavior.
     - `chat` will automatically re-run the request with the tool result added to the `OllamaChat.history`.
         - To access intermediate messages, get them from `ChatResponse.messages`
@@ -383,10 +384,10 @@ Undocumented; nobody else could use v1 at any time.
 
 ### 2.x to 3.0.0
 - Only Node 20.19.0 or above is allowed.
-  - This change was made to closer match Ollama's library code (using ESM + TypeScript for implementation)
-  - CommonJS will continue to be supported unless Ollama drops it
+    - This change was made to closer match Ollama's library code (using ESM + TypeScript for implementation)
+    - CommonJS will continue to be supported unless Ollama drops it
 - `ToolCallback` can return either a `string` or a `ToolResponse`
-  - This change was made incase there ever becomes a need for Ollama to add more than just text responses to tools
+    - This change was made incase there ever becomes a need for Ollama to add more than just text responses to tools
 - Some types were updated to use the right classes, which may not match with which types you reference in your code
 
 ## Originally built upon
