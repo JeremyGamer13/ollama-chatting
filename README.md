@@ -226,6 +226,13 @@ interface Tool {
 }
 ```
 
+## Migration
+### v1 to v2
+Undocumented; nobody else could use v1 at any time.
+
+### v2 to v3
+- `ToolCallback` no longer returns a string; return a `ToolResponse`
+
 ## Originally built upon
 ollama-chatting was made using a lot of existing work.
 Thanks to:
