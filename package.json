@@ -1,6 +1,6 @@
 {
     "name": "ollama-chatting",
-    "version": "3.0.0",
+    "version": "3.0.1",
     "description": "Wrapper around ollama to make chat history and timeouts built-in.",
     "keywords": [
         "ollama",
